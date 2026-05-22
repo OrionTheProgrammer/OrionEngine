@@ -113,9 +113,24 @@ pub trait PlatformApp {
 
     fn on_event(&mut self, _event: &PlatformEvent, _state: &PlatformState) {}
 
-    fn on_frame(&mut self, _state: &PlatformState) {}
+    fn on_frame(&mut self, _state: &PlatformState) -> PlatformFrame {
+        PlatformFrame::default()
+    }
 
     fn on_shutdown(&mut self, _state: &PlatformState) {}
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PlatformFrame {
+    pub window_title: Option<String>,
+}
+
+impl PlatformFrame {
+    pub fn with_window_title(title: impl Into<String>) -> Self {
+        Self {
+            window_title: Some(title.into()),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -276,7 +291,12 @@ where
             }
             WindowEvent::RedrawRequested => {
                 self.emit(PlatformEvent::RedrawRequested);
-                self.app.on_frame(&self.state);
+                let frame = self.app.on_frame(&self.state);
+                if let Some(title) = frame.window_title
+                    && let Some(window) = self.window.as_ref()
+                {
+                    window.set_title(&title);
+                }
                 if !self.state.should_close()
                     && let Some(window) = self.window.as_ref()
                 {

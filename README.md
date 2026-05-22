@@ -25,8 +25,9 @@ docs/                  documentacion tecnica
 
 ```bash
 ./tools/orion verify
-./tools/orion sandbox headless
+./tools/orion sandbox
 ./tools/orion sandbox window
+./tools/orion sandbox headless
 ./tools/orion fmt
 ```
 
@@ -35,9 +36,15 @@ docs/                  documentacion tecnica
 Este bootstrap implementa la base modular del RTC y ya incluye un runner inicial con `winit` para abrir una ventana nativa:
 
 ```bash
-./tools/orion sandbox window
+cargo run -p sandbox
 ```
 
-El modo sin argumentos sigue siendo headless para pruebas, CI y desarrollo de subsistemas sin display. `wgpu`, `egui` y un backend de audio real quedan como los siguientes incrementos.
+El modo headless queda disponible para pruebas, CI y desarrollo de subsistemas sin display:
+
+```bash
+./tools/orion sandbox headless
+```
+
+`wgpu`, `egui` y un backend de audio real quedan como los siguientes incrementos.
 
 Ver [docs/COMMANDS.md](docs/COMMANDS.md) para la estructura completa de comandos de desarrollo.
