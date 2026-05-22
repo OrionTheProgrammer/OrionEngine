@@ -1,4 +1,12 @@
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use tracing::{debug, error, info};
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::{ElementState, MouseButton as WinitMouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key, KeyCode, PhysicalKey};
+use winit::window::{Fullscreen, Window, WindowId};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum WindowMode {
@@ -36,6 +44,7 @@ pub enum PlatformEvent {
     MouseMoved { x: f32, y: f32 },
     MouseButton { button: u16, pressed: bool },
     MouseWheel { x: f32, y: f32 },
+    RedrawRequested,
 }
 
 #[derive(Clone, Debug)]
@@ -69,7 +78,8 @@ impl PlatformState {
             PlatformEvent::KeyboardInput { .. }
             | PlatformEvent::MouseMoved { .. }
             | PlatformEvent::MouseButton { .. }
-            | PlatformEvent::MouseWheel { .. } => {}
+            | PlatformEvent::MouseWheel { .. }
+            | PlatformEvent::RedrawRequested => {}
         }
     }
 
@@ -87,6 +97,239 @@ impl PlatformState {
 
     pub fn should_close(&self) -> bool {
         self.should_close
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum PlatformError {
+    #[error("event loop error: {0}")]
+    EventLoop(String),
+    #[error("window creation error: {0}")]
+    WindowCreation(String),
+}
+
+pub trait PlatformApp {
+    fn on_start(&mut self, _state: &PlatformState) {}
+
+    fn on_event(&mut self, _event: &PlatformEvent, _state: &PlatformState) {}
+
+    fn on_frame(&mut self, _state: &PlatformState) {}
+
+    fn on_shutdown(&mut self, _state: &PlatformState) {}
+}
+
+#[derive(Clone, Debug)]
+pub struct WinitPlatform {
+    config: PlatformConfig,
+}
+
+impl WinitPlatform {
+    pub fn new(config: PlatformConfig) -> Self {
+        Self { config }
+    }
+
+    pub fn run<A>(self, app: A) -> Result<(), PlatformError>
+    where
+        A: PlatformApp + 'static,
+    {
+        let event_loop =
+            EventLoop::new().map_err(|error| PlatformError::EventLoop(error.to_string()))?;
+        event_loop.set_control_flow(ControlFlow::Poll);
+
+        let mut bridge = WinitBridge::new(self.config, app);
+        let run_result = event_loop
+            .run_app(&mut bridge)
+            .map_err(|error| PlatformError::EventLoop(error.to_string()));
+
+        if let Some(error) = bridge.failure.take() {
+            return Err(error);
+        }
+
+        run_result
+    }
+}
+
+struct WinitBridge<A> {
+    app: A,
+    window: Option<Window>,
+    state: PlatformState,
+    started: bool,
+    failure: Option<PlatformError>,
+}
+
+impl<A> WinitBridge<A>
+where
+    A: PlatformApp,
+{
+    fn new(config: PlatformConfig, app: A) -> Self {
+        Self {
+            app,
+            window: None,
+            state: PlatformState::new(config),
+            started: false,
+            failure: None,
+        }
+    }
+
+    fn emit(&mut self, event: PlatformEvent) {
+        self.state.handle_event(&event);
+        self.app.on_event(&event, &self.state);
+    }
+}
+
+impl<A> ApplicationHandler for WinitBridge<A>
+where
+    A: PlatformApp,
+{
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+
+        let config = self.state.config().clone();
+        let mut attributes = Window::default_attributes()
+            .with_title(config.title.clone())
+            .with_inner_size(LogicalSize::new(config.width as f64, config.height as f64))
+            .with_resizable(config.resizable);
+
+        if config.mode == WindowMode::Fullscreen {
+            attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)));
+        }
+
+        match event_loop.create_window(attributes) {
+            Ok(window) => {
+                let size = window.inner_size();
+                self.state.handle_event(&PlatformEvent::Resized {
+                    width: size.width,
+                    height: size.height,
+                });
+                info!(
+                    width = size.width,
+                    height = size.height,
+                    title = %config.title,
+                    "window created"
+                );
+                self.window = Some(window);
+
+                if !self.started {
+                    self.started = true;
+                    self.app.on_start(&self.state);
+                }
+            }
+            Err(error) => {
+                error!(%error, "failed to create window");
+                self.failure = Some(PlatformError::WindowCreation(error.to_string()));
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        let Some(window) = self.window.as_ref() else {
+            return;
+        };
+
+        if window.id() != window_id {
+            return;
+        }
+
+        match event {
+            WindowEvent::CloseRequested => {
+                self.emit(PlatformEvent::CloseRequested);
+                event_loop.exit();
+            }
+            WindowEvent::Resized(size) => {
+                self.emit(PlatformEvent::Resized {
+                    width: size.width,
+                    height: size.height,
+                });
+            }
+            WindowEvent::Focused(focused) => {
+                self.emit(PlatformEvent::Focused(focused));
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                self.emit(PlatformEvent::KeyboardInput {
+                    key: key_name(&event.logical_key, &event.physical_key),
+                    pressed: event.state == ElementState::Pressed,
+                });
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.emit(PlatformEvent::MouseMoved {
+                    x: position.x as f32,
+                    y: position.y as f32,
+                });
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                self.emit(PlatformEvent::MouseButton {
+                    button: mouse_button_code(button),
+                    pressed: state == ElementState::Pressed,
+                });
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (x, y) = scroll_delta(delta);
+                self.emit(PlatformEvent::MouseWheel { x, y });
+            }
+            WindowEvent::RedrawRequested => {
+                self.emit(PlatformEvent::RedrawRequested);
+                self.app.on_frame(&self.state);
+                if !self.state.should_close()
+                    && let Some(window) = self.window.as_ref()
+                {
+                    window.request_redraw();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(window) = self.window.as_ref() {
+            window.request_redraw();
+        }
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        debug!("window event loop exiting");
+        self.app.on_shutdown(&self.state);
+    }
+}
+
+fn key_name(logical_key: &Key, physical_key: &PhysicalKey) -> String {
+    match logical_key {
+        Key::Character(value) => value.to_string(),
+        Key::Named(value) => format!("{value:?}"),
+        Key::Unidentified(_) => match physical_key {
+            PhysicalKey::Code(code) => key_code_name(*code),
+            PhysicalKey::Unidentified(value) => format!("{value:?}"),
+        },
+        _ => format!("{logical_key:?}"),
+    }
+}
+
+fn key_code_name(code: KeyCode) -> String {
+    format!("{code:?}")
+}
+
+fn mouse_button_code(button: WinitMouseButton) -> u16 {
+    match button {
+        WinitMouseButton::Left => 0,
+        WinitMouseButton::Right => 1,
+        WinitMouseButton::Middle => 2,
+        WinitMouseButton::Back => 3,
+        WinitMouseButton::Forward => 4,
+        WinitMouseButton::Other(value) => value,
+    }
+}
+
+fn scroll_delta(delta: MouseScrollDelta) -> (f32, f32) {
+    match delta {
+        MouseScrollDelta::LineDelta(x, y) => (x, y),
+        MouseScrollDelta::PixelDelta(position) => (position.x as f32, position.y as f32),
     }
 }
 

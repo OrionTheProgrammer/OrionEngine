@@ -26,10 +26,16 @@ docs/                  documentacion tecnica
 ```bash
 cargo test
 cargo run -p sandbox
+cargo run -p sandbox -- --window
 cargo fmt --all
 ```
 
 ## Estado actual
 
-Este bootstrap implementa la base modular del RTC sin inicializar todavia `winit`, `wgpu`, `egui` ni un backend de audio real. Es intencional: primero estabiliza contratos, tests y flujo de runtime; luego se conectan las capas con hardware y sistema operativo.
+Este bootstrap implementa la base modular del RTC y ya incluye un runner inicial con `winit` para abrir una ventana nativa:
 
+```bash
+cargo run -p sandbox -- --window
+```
+
+El modo sin argumentos sigue siendo headless para pruebas, CI y desarrollo de subsistemas sin display. `wgpu`, `egui` y un backend de audio real quedan como los siguientes incrementos.

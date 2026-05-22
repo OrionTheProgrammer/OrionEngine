@@ -8,4 +8,6 @@ authors.workspace = true
 
 [dependencies]
 serde.workspace = true
-
+thiserror.workspace = true
+tracing.workspace = true
+winit = "0.30.13"
