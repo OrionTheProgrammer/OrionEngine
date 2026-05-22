@@ -893,6 +893,7 @@ dependencies = [
 name = "orion_input"
 version = "0.1.0"
 dependencies = [
+ "orion_platform",
  "serde",
 ]
 
