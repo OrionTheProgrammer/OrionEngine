@@ -7,5 +7,5 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+orion_platform = { path = "../orion_platform" }
 serde.workspace = true
-

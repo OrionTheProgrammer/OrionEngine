@@ -7,11 +7,13 @@ OrionEngine centraliza las tareas frecuentes en `./tools/orion`.
 | Comando | Accion |
 | --- | --- |
 | `./tools/orion help` | Muestra la ayuda. |
-| `./tools/orion verify` | Ejecuta formato en modo check y todos los tests. |
+| `./tools/orion verify` | Ejecuta formato en modo check, clippy y todos los tests. |
 | `./tools/orion fmt` | Formatea el workspace. |
 | `./tools/orion fmt --check` | Verifica formato sin editar. |
 | `./tools/orion test` | Ejecuta `cargo test --workspace`. |
+| `./tools/orion clippy` | Ejecuta `cargo clippy --workspace --all-targets -- -D warnings`. |
 | `./tools/orion build` | Ejecuta `cargo build --workspace`. |
+| `./tools/orion sandbox` | Ejecuta el sandbox con ventana `winit`. |
 | `./tools/orion sandbox headless` | Ejecuta el sandbox sin ventana. |
 | `./tools/orion sandbox window` | Ejecuta el sandbox con ventana `winit`. |
 | `./tools/orion docs` | Genera documentacion Rust sin dependencias externas. |
@@ -22,9 +24,9 @@ OrionEngine centraliza las tareas frecuentes en `./tools/orion`.
 El sandbox tambien acepta modos legibles:
 
 ```bash
+cargo run -p sandbox
 cargo run -p sandbox -- headless
 cargo run -p sandbox -- window
 ```
 
 `--window` se mantiene como alias para compatibilidad.
-

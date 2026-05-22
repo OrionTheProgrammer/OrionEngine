@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+pub use orion_platform::PlatformEvent;
+
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub struct ActionId(String);
 
@@ -28,6 +30,17 @@ pub enum MouseButton {
     Right,
     Middle,
     Other(u16),
+}
+
+impl MouseButton {
+    pub fn from_platform_button(button: u16) -> Self {
+        match button {
+            0 => Self::Left,
+            1 => Self::Right,
+            2 => Self::Middle,
+            other => Self::Other(other),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -84,6 +97,40 @@ impl InputSystem {
                     }
                 }
             }
+        }
+    }
+
+    pub fn handle_platform_event(&mut self, event: &PlatformEvent) {
+        match event {
+            PlatformEvent::KeyboardInput { key, pressed } => {
+                let phase = if *pressed {
+                    ButtonPhase::Pressed
+                } else {
+                    ButtonPhase::Released
+                };
+                self.handle_button(&PhysicalInput::KeyboardKey(key.clone()), phase);
+            }
+            PlatformEvent::MouseButton { button, pressed } => {
+                let phase = if *pressed {
+                    ButtonPhase::Pressed
+                } else {
+                    ButtonPhase::Released
+                };
+                self.handle_button(
+                    &PhysicalInput::MouseButton(MouseButton::from_platform_button(*button)),
+                    phase,
+                );
+            }
+            PlatformEvent::MouseMoved { x, y } => {
+                self.set_mouse_position(*x, *y);
+            }
+            PlatformEvent::MouseWheel { x, y } => {
+                self.add_scroll_delta(*x, *y);
+            }
+            PlatformEvent::CloseRequested
+            | PlatformEvent::Resized { .. }
+            | PlatformEvent::Focused(_)
+            | PlatformEvent::RedrawRequested => {}
         }
     }
 
@@ -148,5 +195,33 @@ mod tests {
         input.handle_button(&mouse_left, ButtonPhase::Released);
         assert!(input.is_released("Select"));
         assert!(!input.is_held("Select"));
+    }
+
+    #[test]
+    fn consumes_platform_mouse_events() {
+        let mut input = InputSystem::default();
+        input.bind(PhysicalInput::MouseButton(MouseButton::Left), "Select");
+
+        input.handle_platform_event(&PlatformEvent::MouseMoved { x: 12.0, y: 24.0 });
+        input.handle_platform_event(&PlatformEvent::MouseButton {
+            button: 0,
+            pressed: true,
+        });
+
+        assert_eq!(input.mouse().position, (12.0, 24.0));
+        assert!(input.is_pressed("Select"));
+    }
+
+    #[test]
+    fn consumes_platform_keyboard_events() {
+        let mut input = InputSystem::default();
+        input.bind(PhysicalInput::KeyboardKey("Escape".to_string()), "Cancel");
+
+        input.handle_platform_event(&PlatformEvent::KeyboardInput {
+            key: "Escape".to_string(),
+            pressed: true,
+        });
+
+        assert!(input.is_pressed("Cancel"));
     }
 }

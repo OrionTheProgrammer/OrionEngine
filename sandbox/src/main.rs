@@ -2,10 +2,12 @@ use orion_assets::{AssetKind, AssetManager, Texture};
 use orion_core::{Clock, EngineConfig};
 use orion_diagnostics::{Diagnostics, LogLevel};
 use orion_input::{ButtonPhase, InputSystem, MouseButton, PhysicalInput};
-use orion_platform::{PlatformApp, PlatformConfig, PlatformEvent, PlatformState, WinitPlatform};
+use orion_platform::{
+    PlatformApp, PlatformConfig, PlatformEvent, PlatformFrame, PlatformState, WinitPlatform,
+};
 use orion_render::{Color, CommandBuffer, Rect, RenderCommand};
 use orion_runtime::Runtime;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing::info;
 
 fn main() {
@@ -33,7 +35,7 @@ enum SandboxMode {
 impl SandboxMode {
     fn from_args(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
         let Some(mode) = args.next() else {
-            return Ok(Self::Headless);
+            return Ok(Self::Window);
         };
 
         match mode.as_str() {
@@ -47,7 +49,7 @@ impl SandboxMode {
 
 fn print_usage() {
     println!(
-        "OrionEngine sandbox\n\nUsage:\n  cargo run -p sandbox -- headless\n  cargo run -p sandbox -- window\n\nShortcuts:\n  ./tools/orion sandbox headless\n  ./tools/orion sandbox window"
+        "OrionEngine sandbox\n\nUsage:\n  cargo run -p sandbox\n  cargo run -p sandbox -- headless\n  cargo run -p sandbox -- window\n\nShortcuts:\n  ./tools/orion sandbox headless\n  ./tools/orion sandbox window"
     );
 }
 
@@ -103,8 +105,10 @@ fn run_headless() {
 }
 
 fn run_windowed() {
-    let mut config = PlatformConfig::default();
-    config.title = "OrionEngine Sandbox".to_string();
+    let config = PlatformConfig {
+        title: "OrionEngine Sandbox".to_string(),
+        ..PlatformConfig::default()
+    };
 
     let platform = WinitPlatform::new(config);
     if let Err(error) = platform.run(SandboxWindowApp::default()) {
@@ -112,22 +116,48 @@ fn run_windowed() {
     }
 }
 
-#[derive(Default)]
 struct SandboxWindowApp {
-    clock: Option<Clock>,
+    clock: Clock,
+    input: InputSystem,
+    assets: AssetManager,
+    runtime: Runtime,
+    commands: CommandBuffer,
     diagnostics: Diagnostics,
     frame_count: u64,
+}
+
+impl Default for SandboxWindowApp {
+    fn default() -> Self {
+        let mut input = InputSystem::default();
+        input.bind(PhysicalInput::MouseButton(MouseButton::Left), "Select");
+        input.bind(PhysicalInput::KeyboardKey("Escape".to_string()), "Cancel");
+
+        Self {
+            clock: Clock::with_fixed_hz(60),
+            input,
+            assets: AssetManager::default(),
+            runtime: Runtime::default(),
+            commands: CommandBuffer::default(),
+            diagnostics: Diagnostics::default(),
+            frame_count: 0,
+        }
+    }
 }
 
 impl PlatformApp for SandboxWindowApp {
     fn on_start(&mut self, state: &PlatformState) {
         let (width, height) = state.size();
-        self.clock = Some(Clock::with_fixed_hz(60));
+        self.runtime.start();
+        let _texture = self
+            .assets
+            .load::<Texture>("textures/player.png", AssetKind::Texture);
         self.diagnostics.log(LogLevel::Info, "Window created");
         info!(width, height, "windowed sandbox started");
     }
 
     fn on_event(&mut self, event: &PlatformEvent, _state: &PlatformState) {
+        self.input.handle_platform_event(event);
+
         match event {
             PlatformEvent::CloseRequested => {
                 self.diagnostics
@@ -139,35 +169,75 @@ impl PlatformApp for SandboxWindowApp {
             PlatformEvent::KeyboardInput { key, pressed } if *pressed => {
                 info!(%key, "key pressed");
             }
+            PlatformEvent::MouseButton { button: 0, pressed } if *pressed => {
+                info!("select action pressed");
+            }
             _ => {}
         }
     }
 
-    fn on_frame(&mut self, state: &PlatformState) {
-        let Some(clock) = self.clock.as_mut() else {
-            return;
-        };
-
-        let frame = clock.tick();
+    fn on_frame(&mut self, state: &PlatformState) -> PlatformFrame {
+        let frame = self.clock.tick();
         self.frame_count += 1;
+
+        let update_started = Instant::now();
+        self.runtime.update(self.clock.time());
+        for _ in 0..frame.fixed_steps {
+            self.runtime.fixed_update(self.clock.time());
+        }
+        let update_time = update_started.elapsed();
+
+        let render_started = Instant::now();
+        self.commands.clear();
+        self.commands
+            .push(RenderCommand::Clear(Color::rgb(0.03, 0.04, 0.06)));
+        self.commands.push(RenderCommand::DrawRect {
+            rect: Rect::new(24.0, 24.0, 128.0, 72.0),
+            color: Color::rgb(0.2, 0.7, 1.0),
+        });
+        let render_time = render_started.elapsed();
+
         self.diagnostics.record_frame(
             frame.delta,
-            Duration::from_micros(250),
-            Duration::from_micros(100),
+            update_time,
+            render_time,
             frame.fixed_steps,
-            0,
+            self.commands.len() as u32,
         );
 
-        if self.frame_count % 120 == 0 {
+        if frame.fixed_steps_clamped {
+            self.diagnostics.error("Fixed timestep clamped");
+        }
+
+        if self.frame_count.is_multiple_of(120) {
             let (width, height) = state.size();
             info!(
                 frame = self.frame_count,
                 width,
                 height,
                 fps = self.diagnostics.metrics().fps,
+                assets = self.assets.loaded_count(),
+                commands = self.commands.len(),
                 "windowed sandbox frame"
             );
         }
+
+        let mouse = self.input.mouse();
+        let select_state = if self.input.is_pressed("Select") {
+            "pressed"
+        } else if self.input.is_held("Select") {
+            "held"
+        } else {
+            "idle"
+        };
+        let title = format!(
+            "OrionEngine Sandbox | FPS {:>5.1} | Mouse {:.0},{:.0} | Select {select_state}",
+            self.diagnostics.metrics().fps,
+            mouse.position.0,
+            mouse.position.1,
+        );
+        self.input.end_frame();
+        PlatformFrame::with_window_title(title)
     }
 
     fn on_shutdown(&mut self, _state: &PlatformState) {
@@ -184,8 +254,8 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_headless_mode() {
-        assert_eq!(parse(&[]), Ok(SandboxMode::Headless));
+    fn defaults_to_window_mode() {
+        assert_eq!(parse(&[]), Ok(SandboxMode::Window));
     }
 
     #[test]

@@ -13,16 +13,17 @@ Usage:
   ./tools/orion verify
   ./tools/orion fmt [--check]
   ./tools/orion test [cargo-test-args...]
+  ./tools/orion clippy [cargo-clippy-args...]
   ./tools/orion build [cargo-build-args...]
-  ./tools/orion sandbox [headless|window] [sandbox-args...]
+  ./tools/orion sandbox [window|headless] [sandbox-args...]
   ./tools/orion window
   ./tools/orion docs
   ./tools/orion gitflow status
 
 Common flows:
   ./tools/orion verify
-  ./tools/orion sandbox headless
   ./tools/orion sandbox window
+  ./tools/orion sandbox headless
 
 Gitflow:
   main      stable releases
@@ -47,6 +48,7 @@ case "$command" in
         ;;
     verify|check)
         run cargo fmt --all -- --check
+        run cargo clippy --workspace --all-targets -- -D warnings
         run cargo test --workspace "$@"
         ;;
     fmt|format)
@@ -59,11 +61,14 @@ case "$command" in
     test)
         run cargo test --workspace "$@"
         ;;
+    clippy|lint)
+        run cargo clippy --workspace --all-targets "$@" -- -D warnings
+        ;;
     build)
         run cargo build --workspace "$@"
         ;;
     sandbox)
-        mode="${1:-headless}"
+        mode="${1:-window}"
         if (($# > 0)); then
             shift
         fi
@@ -111,4 +116,3 @@ case "$command" in
         exit 2
         ;;
 esac
-
