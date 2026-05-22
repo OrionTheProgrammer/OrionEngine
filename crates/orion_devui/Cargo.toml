@@ -1,0 +1,12 @@
+[package]
+name = "orion_devui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+orion_diagnostics = { path = "../orion_diagnostics" }
+serde.workspace = true
+

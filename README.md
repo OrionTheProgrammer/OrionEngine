@@ -1,0 +1,35 @@
+# OrionEngine
+
+OrionEngine es una base inicial para un motor 2D nativo Linux escrito en Rust. El foco del primer corte es dejar una arquitectura modular, testeable y lista para crecer hacia ventana, GPU, audio real, herramientas internas y persistencia.
+
+## Estructura
+
+```text
+crates/
+  orion_core/          tiempo, fixed timestep, scheduler, config base
+  orion_platform/      abstraccion de ventana/eventos del sistema
+  orion_runtime/       estado de ejecucion, escenas, world
+  orion_input/         input fisico -> acciones logicas
+  orion_render/        comandos de render, camara 2D, primitives
+  orion_audio/         canales, volumenes y cola de comandos de audio
+  orion_assets/        handles tipados y cache de assets
+  orion_world/         entidades simples y recursos globales
+  orion_devui/         estado/snapshots para herramientas internas
+  orion_persistence/   serializacion JSON/RON
+  orion_diagnostics/   metricas de frame, logs y errores recientes
+sandbox/               binario de prueba headless
+docs/                  documentacion tecnica
+```
+
+## Comandos utiles
+
+```bash
+cargo test
+cargo run -p sandbox
+cargo fmt --all
+```
+
+## Estado actual
+
+Este bootstrap implementa la base modular del RTC sin inicializar todavia `winit`, `wgpu`, `egui` ni un backend de audio real. Es intencional: primero estabiliza contratos, tests y flujo de runtime; luego se conectan las capas con hardware y sistema operativo.
+
