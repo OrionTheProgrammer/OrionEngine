@@ -11,8 +11,8 @@ orion_assets = { path = "../crates/orion_assets" }
 orion_core = { path = "../crates/orion_core" }
 orion_diagnostics = { path = "../crates/orion_diagnostics" }
 orion_input = { path = "../crates/orion_input" }
+orion_platform = { path = "../crates/orion_platform" }
 orion_render = { path = "../crates/orion_render" }
 orion_runtime = { path = "../crates/orion_runtime" }
 tracing.workspace = true
 tracing-subscriber.workspace = true
-
