@@ -11,11 +11,44 @@ use tracing::info;
 fn main() {
     tracing_subscriber::fmt().with_target(false).init();
 
-    if std::env::args().any(|argument| argument == "--window") {
-        run_windowed();
-    } else {
-        run_headless();
+    match SandboxMode::from_args(std::env::args().skip(1)) {
+        Ok(SandboxMode::Headless) => run_headless(),
+        Ok(SandboxMode::Window) => run_windowed(),
+        Ok(SandboxMode::Help) => print_usage(),
+        Err(message) => {
+            eprintln!("{message}\n");
+            print_usage();
+            std::process::exit(2);
+        }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SandboxMode {
+    Headless,
+    Window,
+    Help,
+}
+
+impl SandboxMode {
+    fn from_args(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let Some(mode) = args.next() else {
+            return Ok(Self::Headless);
+        };
+
+        match mode.as_str() {
+            "headless" | "--headless" => Ok(Self::Headless),
+            "window" | "windowed" | "--window" => Ok(Self::Window),
+            "help" | "-h" | "--help" => Ok(Self::Help),
+            unknown => Err(format!("unknown sandbox mode: {unknown}")),
+        }
+    }
+}
+
+fn print_usage() {
+    println!(
+        "OrionEngine sandbox\n\nUsage:\n  cargo run -p sandbox -- headless\n  cargo run -p sandbox -- window\n\nShortcuts:\n  ./tools/orion sandbox headless\n  ./tools/orion sandbox window"
+    );
 }
 
 fn run_headless() {
@@ -139,5 +172,31 @@ impl PlatformApp for SandboxWindowApp {
 
     fn on_shutdown(&mut self, _state: &PlatformState) {
         info!(frames = self.frame_count, "windowed sandbox shutdown");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<SandboxMode, String> {
+        SandboxMode::from_args(args.iter().map(|arg| arg.to_string()))
+    }
+
+    #[test]
+    fn defaults_to_headless_mode() {
+        assert_eq!(parse(&[]), Ok(SandboxMode::Headless));
+    }
+
+    #[test]
+    fn accepts_window_aliases() {
+        assert_eq!(parse(&["window"]), Ok(SandboxMode::Window));
+        assert_eq!(parse(&["windowed"]), Ok(SandboxMode::Window));
+        assert_eq!(parse(&["--window"]), Ok(SandboxMode::Window));
+    }
+
+    #[test]
+    fn rejects_unknown_modes() {
+        assert!(parse(&["wat"]).is_err());
     }
 }
