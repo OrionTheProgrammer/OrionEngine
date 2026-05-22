@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+usage() {
+    cat <<'USAGE'
+OrionEngine command runner
+
+Usage:
+  ./tools/orion help
+  ./tools/orion verify
+  ./tools/orion fmt [--check]
+  ./tools/orion test [cargo-test-args...]
+  ./tools/orion build [cargo-build-args...]
+  ./tools/orion sandbox [headless|window] [sandbox-args...]
+  ./tools/orion window
+  ./tools/orion docs
+  ./tools/orion gitflow status
+
+Common flows:
+  ./tools/orion verify
+  ./tools/orion sandbox headless
+  ./tools/orion sandbox window
+
+Gitflow:
+  main      stable releases
+  develop   integration branch
+  feature/* focused development work
+USAGE
+}
+
+run() {
+    printf '\n> %s\n' "$*"
+    "$@"
+}
+
+command="${1:-help}"
+if (($# > 0)); then
+    shift
+fi
+
+case "$command" in
+    help|-h|--help)
+        usage
+        ;;
+    verify|check)
+        run cargo fmt --all -- --check
+        run cargo test --workspace "$@"
+        ;;
+    fmt|format)
+        if [[ "${1:-}" == "--check" ]]; then
+            run cargo fmt --all -- --check
+        else
+            run cargo fmt --all "$@"
+        fi
+        ;;
+    test)
+        run cargo test --workspace "$@"
+        ;;
+    build)
+        run cargo build --workspace "$@"
+        ;;
+    sandbox)
+        mode="${1:-headless}"
+        if (($# > 0)); then
+            shift
+        fi
+
+        case "$mode" in
+            headless)
+                run cargo run -p sandbox -- headless "$@"
+                ;;
+            window|windowed)
+                run cargo run -p sandbox -- window "$@"
+                ;;
+            help|-h|--help)
+                run cargo run -p sandbox -- help
+                ;;
+            *)
+                printf 'Unknown sandbox mode: %s\n\n' "$mode" >&2
+                usage >&2
+                exit 2
+                ;;
+        esac
+        ;;
+    window|windowed)
+        run cargo run -p sandbox -- window "$@"
+        ;;
+    docs)
+        run cargo doc --workspace --no-deps "$@"
+        ;;
+    gitflow)
+        subcommand="${1:-status}"
+        case "$subcommand" in
+            status)
+                run git status --short --branch
+                run git log --oneline --decorate --graph --all -8
+                ;;
+            *)
+                printf 'Unknown gitflow command: %s\n\n' "$subcommand" >&2
+                usage >&2
+                exit 2
+                ;;
+        esac
+        ;;
+    *)
+        printf 'Unknown command: %s\n\n' "$command" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
+
