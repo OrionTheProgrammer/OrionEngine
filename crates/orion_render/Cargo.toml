@@ -9,5 +9,8 @@ authors.workspace = true
 [dependencies]
 glam.workspace = true
 orion_assets = { path = "../orion_assets" }
+orion_platform = { path = "../orion_platform" }
+pollster = "0.4"
 serde.workspace = true
-
+thiserror.workspace = true
+wgpu = "29.0.3"
