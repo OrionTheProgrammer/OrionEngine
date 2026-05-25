@@ -2,6 +2,10 @@ use glam::Vec2;
 use orion_assets::{Handle, Texture};
 use serde::{Deserialize, Serialize};
 
+mod wgpu_backend;
+
+pub use wgpu_backend::{RenderFrameOutcome, WgpuRenderer, WgpuRendererError};
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Color {
     pub r: f32,
@@ -20,6 +24,17 @@ impl Color {
 
     pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
+    }
+}
+
+impl From<Color> for wgpu::Color {
+    fn from(value: Color) -> Self {
+        Self {
+            r: f64::from(value.r),
+            g: f64::from(value.g),
+            b: f64::from(value.b),
+            a: f64::from(value.a),
+        }
     }
 }
 

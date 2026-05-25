@@ -33,7 +33,7 @@ docs/                  documentacion tecnica
 
 ## Estado actual
 
-Este bootstrap implementa la base modular del RTC y ya incluye un runner inicial con `winit` para abrir una ventana nativa:
+Este bootstrap implementa la base modular del RTC y ya incluye un runner con `winit` y un clear screen inicial con `wgpu`:
 
 ```bash
 cargo run -p sandbox
@@ -45,6 +45,6 @@ El modo headless queda disponible para pruebas, CI y desarrollo de subsistemas s
 ./tools/orion sandbox headless
 ```
 
-`wgpu`, `egui` y un backend de audio real quedan como los siguientes incrementos.
+Primitivas GPU reales, `egui` y un backend de audio real quedan como los siguientes incrementos.
 
 Ver [docs/COMMANDS.md](docs/COMMANDS.md) para la estructura completa de comandos de desarrollo.
