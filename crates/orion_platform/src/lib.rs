@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use thiserror::Error;
 use tracing::{debug, error, info};
 use winit::application::ApplicationHandler;
@@ -111,6 +112,8 @@ pub enum PlatformError {
 pub trait PlatformApp {
     fn on_start(&mut self, _state: &PlatformState) {}
 
+    fn on_window_ready(&mut self, _window: PlatformWindow, _state: &PlatformState) {}
+
     fn on_event(&mut self, _event: &PlatformEvent, _state: &PlatformState) {}
 
     fn on_frame(&mut self, _state: &PlatformState) -> PlatformFrame {
@@ -118,6 +121,38 @@ pub trait PlatformApp {
     }
 
     fn on_shutdown(&mut self, _state: &PlatformState) {}
+}
+
+#[derive(Clone)]
+pub struct PlatformWindow {
+    inner: Arc<Window>,
+}
+
+impl PlatformWindow {
+    fn new(inner: Arc<Window>) -> Self {
+        Self { inner }
+    }
+
+    pub fn inner_size(&self) -> (u32, u32) {
+        let size = self.inner.inner_size();
+        (size.width, size.height)
+    }
+
+    pub fn request_redraw(&self) {
+        self.inner.request_redraw();
+    }
+
+    pub fn set_title(&self, title: &str) {
+        self.inner.set_title(title);
+    }
+
+    pub fn pre_present_notify(&self) {
+        self.inner.pre_present_notify();
+    }
+
+    pub fn winit_window(&self) -> Arc<Window> {
+        Arc::clone(&self.inner)
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -166,7 +201,7 @@ impl WinitPlatform {
 
 struct WinitBridge<A> {
     app: A,
-    window: Option<Window>,
+    window: Option<PlatformWindow>,
     state: PlatformState,
     started: bool,
     failure: Option<PlatformError>,
@@ -224,10 +259,13 @@ where
                     title = %config.title,
                     "window created"
                 );
-                self.window = Some(window);
+                let platform_window = PlatformWindow::new(Arc::new(window));
+                self.window = Some(platform_window.clone());
 
                 if !self.started {
                     self.started = true;
+                    self.app
+                        .on_window_ready(platform_window.clone(), &self.state);
                     self.app.on_start(&self.state);
                 }
             }
@@ -249,7 +287,7 @@ where
             return;
         };
 
-        if window.id() != window_id {
+        if window.inner.id() != window_id {
             return;
         }
 
