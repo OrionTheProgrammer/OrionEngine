@@ -13,9 +13,9 @@ OrionEngine centraliza las tareas frecuentes en `./tools/orion`.
 | `./tools/orion test` | Ejecuta `cargo test --workspace`. |
 | `./tools/orion clippy` | Ejecuta `cargo clippy --workspace --all-targets -- -D warnings`. |
 | `./tools/orion build` | Ejecuta `cargo build --workspace`. |
-| `./tools/orion sandbox` | Ejecuta el sandbox con ventana `winit`. |
+| `./tools/orion sandbox` | Ejecuta el sandbox con ventana `winit` y clear screen `wgpu`. |
 | `./tools/orion sandbox headless` | Ejecuta el sandbox sin ventana. |
-| `./tools/orion sandbox window` | Ejecuta el sandbox con ventana `winit`. |
+| `./tools/orion sandbox window` | Ejecuta el sandbox con ventana `winit` y clear screen `wgpu`. |
 | `./tools/orion docs` | Genera documentacion Rust sin dependencias externas. |
 | `./tools/orion gitflow status` | Muestra rama, estado y commits recientes. |
 

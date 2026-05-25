@@ -5,7 +5,7 @@ use orion_input::{ButtonPhase, InputSystem, MouseButton, PhysicalInput};
 use orion_platform::{
     PlatformApp, PlatformConfig, PlatformEvent, PlatformFrame, PlatformState, WinitPlatform,
 };
-use orion_render::{Color, CommandBuffer, Rect, RenderCommand};
+use orion_render::{Color, CommandBuffer, Rect, RenderCommand, WgpuRenderer};
 use orion_runtime::Runtime;
 use std::time::{Duration, Instant};
 use tracing::info;
@@ -113,6 +113,7 @@ fn run_windowed() {
     let platform = WinitPlatform::new(config);
     if let Err(error) = platform.run(SandboxWindowApp::default()) {
         eprintln!("failed to run windowed sandbox: {error}");
+        std::process::exit(1);
     }
 }
 
@@ -122,6 +123,7 @@ struct SandboxWindowApp {
     assets: AssetManager,
     runtime: Runtime,
     commands: CommandBuffer,
+    renderer: Option<WgpuRenderer>,
     diagnostics: Diagnostics,
     frame_count: u64,
 }
@@ -138,6 +140,7 @@ impl Default for SandboxWindowApp {
             assets: AssetManager::default(),
             runtime: Runtime::default(),
             commands: CommandBuffer::default(),
+            renderer: None,
             diagnostics: Diagnostics::default(),
             frame_count: 0,
         }
@@ -145,6 +148,21 @@ impl Default for SandboxWindowApp {
 }
 
 impl PlatformApp for SandboxWindowApp {
+    fn on_window_ready(&mut self, window: orion_platform::PlatformWindow, _state: &PlatformState) {
+        match WgpuRenderer::new(window, Color::rgb(0.03, 0.04, 0.06)) {
+            Ok(renderer) => {
+                self.renderer = Some(renderer);
+                self.diagnostics.log(LogLevel::Info, "Renderer initialized");
+                info!("wgpu renderer initialized");
+            }
+            Err(error) => {
+                let message = format!("Renderer initialization failed: {error}");
+                self.diagnostics.error(message.clone());
+                info!(%message);
+            }
+        }
+    }
+
     fn on_start(&mut self, state: &PlatformState) {
         let (width, height) = state.size();
         self.runtime.start();
@@ -164,6 +182,9 @@ impl PlatformApp for SandboxWindowApp {
                     .log(LogLevel::Info, "Window close requested");
             }
             PlatformEvent::Resized { width, height } => {
+                if let Some(renderer) = self.renderer.as_mut() {
+                    renderer.resize(*width, *height);
+                }
                 info!(width, height, "window resized");
             }
             PlatformEvent::KeyboardInput { key, pressed } if *pressed => {
@@ -195,6 +216,18 @@ impl PlatformApp for SandboxWindowApp {
             rect: Rect::new(24.0, 24.0, 128.0, 72.0),
             color: Color::rgb(0.2, 0.7, 1.0),
         });
+
+        let draw_calls = if let Some(renderer) = self.renderer.as_mut() {
+            match renderer.render() {
+                Ok(_outcome) => renderer.stats().draw_calls,
+                Err(error) => {
+                    self.diagnostics.error(format!("Render failed: {error}"));
+                    0
+                }
+            }
+        } else {
+            0
+        };
         let render_time = render_started.elapsed();
 
         self.diagnostics.record_frame(
@@ -202,7 +235,7 @@ impl PlatformApp for SandboxWindowApp {
             update_time,
             render_time,
             frame.fixed_steps,
-            self.commands.len() as u32,
+            draw_calls,
         );
 
         if frame.fixed_steps_clamped {
@@ -218,6 +251,7 @@ impl PlatformApp for SandboxWindowApp {
                 fps = self.diagnostics.metrics().fps,
                 assets = self.assets.loaded_count(),
                 commands = self.commands.len(),
+                draw_calls,
                 "windowed sandbox frame"
             );
         }
